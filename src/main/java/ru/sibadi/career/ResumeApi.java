@@ -31,11 +31,14 @@ public class ResumeApi {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private final ObjectMapper om = new ObjectMapper();
     private final Map<String, Long> last = new ConcurrentHashMap<>();
-    @Value("${ANTHROPIC_API_KEY:}") String key;
-    @Value("${ANTHROPIC_MODEL:claude-sonnet-5-5}") String model;
+    @Value("${ai.anthropic-api-key:${ANTHROPIC_API_KEY:}}") String key;
+    @Value("${ai.model:${ANTHROPIC_MODEL:claude-sonnet-4-5}}") String model;
 
     @PreAuthorize("hasRole('STUDENT')") @PostMapping("/assist")
-    public Map<String, Object> assist(@RequestBody Map<String, String> b, Authentication a) throws Exception {
+    public Map<String, Object> assist(@RequestBody Map<String, String> b0, Authentication a) throws Exception {
+        // поля необязательны — пустые значения не участвуют в запросе к ИИ
+        var b = new HashMap<String, String>();
+        b0.forEach((k, v) -> b.put(k, v == null ? "" : v.trim()));
         String mode = b.getOrDefault("mode", "generate");
         String draft = b.getOrDefault("draft", "");
         if (mode.equals("improve") && draft.isBlank()) throw bad("Вставьте текст резюме, который нужно улучшить");
@@ -62,7 +65,10 @@ public class ResumeApi {
             .header("x-api-key", key).header("anthropic-version", "2023-06-01").header("content-type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         var resp = http.send(req, HttpResponse.BodyHandlers.ofString());
-        if (resp.statusCode() != 200) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "ИИ-сервис временно недоступен, попробуйте позже");
+        if (resp.statusCode() != 200) {
+            last.remove(a.getName(), now); // ошибка сервиса не должна «съедать» лимит — можно повторить сразу
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "ИИ-сервис временно недоступен, попробуйте позже");
+        }
         String text = om.readTree(resp.body()).path("content").path(0).path("text").asText("");
         return Map.of("text", text, "ai", true);
     }

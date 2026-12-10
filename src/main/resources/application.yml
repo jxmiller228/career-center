@@ -16,3 +16,10 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
+
+# AI-помощник для составления резюме (POST /api/resume/assist).
+# Ключ хранится только на сервере: задайте переменную окружения ANTHROPIC_API_KEY.
+# Без ключа помощник работает в режиме простого шаблона (без внешнего ИИ).
+ai:
+  anthropic-api-key: ${ANTHROPIC_API_KEY:}
+  model: ${ANTHROPIC_MODEL:claude-sonnet-4-5}
