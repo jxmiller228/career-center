@@ -15,7 +15,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Помощник составления резюме. Ключ ИИ хранится только на сервере (переменная среды ANTHROPIC_API_KEY). */
+/**
+ * Помощник составления резюме. Работает с любым OpenAI-совместимым API (по умолчанию — OpenRouter).
+ * Ключ хранится только на сервере: переменная среды AI_API_KEY (или значение в application.yml).
+ */
 @RestController
 @RequestMapping("/api/resume")
 public class ResumeApi {
@@ -31,8 +34,9 @@ public class ResumeApi {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private final ObjectMapper om = new ObjectMapper();
     private final Map<String, Long> last = new ConcurrentHashMap<>();
-    @Value("${ai.anthropic-api-key:${ANTHROPIC_API_KEY:}}") String key;
-    @Value("${ai.model:${ANTHROPIC_MODEL:claude-sonnet-4-5}}") String model;
+    @Value("${ai.api-url:https://api.openrouter.ai/v1/chat/completions}") String apiUrl;
+    @Value("${ai.api-key:${AI_API_KEY:}}") String key;
+    @Value("${ai.model:claude-sonnet-4-5}") String model;
 
     @PreAuthorize("hasRole('STUDENT')") @PostMapping("/assist")
     public Map<String, Object> assist(@RequestBody Map<String, String> b0, Authentication a) throws Exception {
@@ -59,17 +63,17 @@ public class ResumeApi {
             ? "Улучши и отредактируй это резюме, сохранив только имеющиеся факты:\n<resume>\n" + draft + "\n</resume>\nДополнительные данные:\n<data>\n" + data + "\n</data>"
             : "Составь резюме по этим данным:\n<data>\n" + data + "\n</data>";
 
-        var body = om.writeValueAsString(Map.of("model", model, "max_tokens", 1500, "system", SYSTEM,
-            "messages", List.of(Map.of("role", "user", "content", task))));
-        var req = HttpRequest.newBuilder(URI.create("https://api.anthropic.com/v1/messages")).timeout(Duration.ofSeconds(60))
-            .header("x-api-key", key).header("anthropic-version", "2023-06-01").header("content-type", "application/json")
+        var body = om.writeValueAsString(Map.of("model", model, "max_tokens", 1500,
+            "messages", List.of(Map.of("role", "system", "content", SYSTEM), Map.of("role", "user", "content", task))));
+        var req = HttpRequest.newBuilder(URI.create(apiUrl)).timeout(Duration.ofSeconds(60))
+            .header("Authorization", "Bearer " + key).header("content-type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         var resp = http.send(req, HttpResponse.BodyHandlers.ofString());
         if (resp.statusCode() != 200) {
             last.remove(a.getName(), now); // ошибка сервиса не должна «съедать» лимит — можно повторить сразу
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "ИИ-сервис временно недоступен, попробуйте позже");
         }
-        String text = om.readTree(resp.body()).path("content").path(0).path("text").asText("");
+        String text = om.readTree(resp.body()).path("choices").path(0).path("message").path("content").asText("");
         return Map.of("text", text, "ai", true);
     }
 
