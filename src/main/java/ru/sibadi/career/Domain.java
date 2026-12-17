@@ -14,7 +14,7 @@ class AppUser {
     @Id @GeneratedValue public Long id;
     @Column(unique = true) public String email;
     @JsonIgnore public String password;
-    public String fullName, role, company, faculty;
+    public String fullName, role, company, faculty, skills, city, employmentType;
     @Column(length = 4000) public String resume;
     public boolean blocked, verified;
 }
@@ -23,7 +23,8 @@ class AppUser {
 class Vacancy {
     @Id @GeneratedValue public Long id;
     @ManyToOne public AppUser employer;
-    public String title, direction, industry, city, employmentType, rejectReason, status = "PENDING";
+    public String title, direction, industry, city, employmentType, rejectReason, skills, status = "PENDING";
+    @Transient public Integer score; // соответствие резюме, %
     @Column(length = 4000) public String description;
 }
 
@@ -56,8 +57,9 @@ interface Users extends JpaRepository<AppUser, Long> { Optional<AppUser> findByE
 
 interface Vacancies extends JpaRepository<Vacancy, Long> {
     @Query("select v from Vacancy v where v.status='APPROVED' and lower(v.title) like lower(concat('%',:q,'%')) "
-         + "and (:city='' or v.city=:city) and (:type='' or v.employmentType=:type) "
-         + "and (:industry='' or v.industry=:industry) and (:direction='' or v.direction=:direction) order by v.id desc")
+         + "and (:city='' or lower(v.city) like lower(concat('%',:city,'%'))) and (:type='' or v.employmentType=:type) "
+         + "and (:industry='' or lower(v.industry) like lower(concat('%',:industry,'%'))) "
+         + "and (:direction='' or lower(v.direction) like lower(concat('%',:direction,'%'))) and v.employer.blocked=false order by v.id desc")
     List<Vacancy> search(@Param("q") String q, @Param("city") String city, @Param("type") String type,
                          @Param("industry") String industry, @Param("direction") String direction);
     List<Vacancy> findByEmployer(AppUser e);

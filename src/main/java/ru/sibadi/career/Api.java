@@ -70,6 +70,9 @@ public class Api {
         u.fullName = b.getOrDefault("fullName", u.fullName);
         u.faculty = b.getOrDefault("faculty", u.faculty);
         u.resume = b.getOrDefault("resume", u.resume);
+        u.skills = b.getOrDefault("skills", u.skills);
+        u.city = b.getOrDefault("city", u.city);
+        u.employmentType = b.getOrDefault("employmentType", u.employmentType);
         return users.save(u);
     }
 
@@ -77,8 +80,16 @@ public class Api {
     @GetMapping("/vacancies")
     public List<Vacancy> list(@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "") String city,
                               @RequestParam(defaultValue = "") String type, @RequestParam(defaultValue = "") String industry,
-                              @RequestParam(defaultValue = "") String direction) {
-        return vac.search(q, city, type, industry, direction);
+                              @RequestParam(defaultValue = "") String direction,
+                              @RequestParam(defaultValue = "") String sort, Authentication a) {
+        var found = vac.search(q, city, type, industry, direction);
+        var u = me(a);
+        if (!u.role.equals("STUDENT")) return found;
+        for (var v : found) v.score = Match.percent(u.faculty, u.skills, u.employmentType, u.city,
+                                                  v.direction, v.skills, v.employmentType, v.city);
+        var list = new ArrayList<>(found);
+        if (sort.equals("match")) list.sort(Comparator.comparing((Vacancy v) -> v.score).reversed());
+        return list;
     }
 
     @PreAuthorize("hasRole('STUDENT')") @PostMapping("/vacancies/{id}/apply")
@@ -130,7 +141,7 @@ public class Api {
     private Vacancy save(Vacancy v, Vacancy b, Authentication a, String act) {
         if (b.title == null || b.title.isBlank()) throw bad("Укажите название вакансии");
         v.title = b.title; v.description = b.description; v.direction = b.direction;
-        v.industry = b.industry; v.city = b.city; v.employmentType = b.employmentType;
+        v.industry = b.industry; v.city = b.city; v.employmentType = b.employmentType; v.skills = b.skills;
         v.status = "PENDING"; v.rejectReason = null; // любое изменение — повторная модерация
         log(a, act);
         return vac.save(v);
