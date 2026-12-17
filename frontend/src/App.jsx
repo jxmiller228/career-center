@@ -41,23 +41,32 @@ function Auth({ onUser }) {
 }
 
 function Catalog() {
-  const [q, setQ] = useState({ q: '', city: '', type: '', industry: '', direction: '' }), [list, setList] = useState([]), [msg, setMsg] = useState('')
+  const [q, setQ] = useState({ q: '', city: '', type: '', industry: '', direction: '', sort: 'match' }), [list, setList] = useState([]), [msg, setMsg] = useState('')
+  const [open, setOpen] = useState(null), [letter, setLetter] = useState(''), [mine, reload] = useGet('/my/replies')
   const load = () => api('/vacancies?' + new URLSearchParams(q)).then(setList)
   useEffect(() => { load() }, [])
   const apply = async v => {
-    const c = prompt('Сопроводительное письмо'); if (c === null) return
-    try { await api(`/vacancies/${v.id}/apply`, 'POST', { coverLetter: c }); setMsg('Отклик отправлен') } catch (e) { setMsg(e.message) }
+    try { await api(`/vacancies/${v.id}/apply`, 'POST', { coverLetter: letter }); setMsg('Отклик отправлен'); setLetter(''); reload() } catch (e) { setMsg(e.message) }
   }
   return <div><div className="card row">
     {[['q', 'Поиск'], ['direction', 'Направление'], ['industry', 'Отрасль'], ['city', 'Город']].map(([k, l]) =>
       <input key={k} placeholder={l} value={q[k]} onChange={e => setQ({ ...q, [k]: e.target.value })} />)}
     <select value={q.type} onChange={e => setQ({ ...q, type: e.target.value })}>
       <option value="">Любой тип</option><option>Полная занятость</option><option>Частичная занятость</option><option>Стажировка</option></select>
+    <select value={q.sort} onChange={e => setQ({ ...q, sort: e.target.value })}><option value="match">По соответствию</option><option value="">Сначала новые</option></select>
     <button onClick={load}>Найти</button></div>
-    {msg && <p><b>{msg}</b></p>}
-    {list.map(v => <div className="card" key={v.id}><b>{v.title}</b> — {v.employer.company}
-      <p>{v.city} · {v.industry} · {v.employmentType} · {v.direction}</p><p>{v.description}</p>
-      <button onClick={() => apply(v)}>Откликнуться</button></div>)}</div>
+    {list.map(v => <div className="card" key={v.id}>
+      <div style={{ cursor: 'pointer' }} onClick={() => { setOpen(open === v.id ? null : v.id); setLetter(''); setMsg('') }}>
+        <b>{v.title}</b> — {v.employer.company} {v.score != null && <i>· соответствие {v.score}%</i>}
+        <p>{[v.city, v.industry, v.employmentType, v.direction].filter(Boolean).join(' · ')}</p>
+        <small>{open === v.id ? '▲ Свернуть' : '▼ Подробнее'}</small></div>
+      {open === v.id && <><p style={{ whiteSpace: 'pre-wrap' }}>{v.description}</p>
+        {v.skills && <p><b>Навыки:</b> {v.skills}</p>}
+        {mine.some(r => r.vacancy.id === v.id) ? <p><b>Вы уже откликнулись</b></p> : <>
+          <textarea rows="5" maxLength="4000" placeholder="Сопроводительное письмо" value={letter} onChange={e => setLetter(e.target.value)} />
+          <button onClick={() => apply(v)}>Откликнуться</button></>}
+        {msg && <p><b>{msg}</b></p>}</>}
+    </div>)}</div>
 }
 
 function MyReplies() {
@@ -71,6 +80,9 @@ function Profile({ user, onUser }) {
   return <div className="card narrow"><h3>Профиль и резюме</h3>
     <input placeholder="ФИО" value={f.fullName || ''} onChange={set('fullName')} />
     <input placeholder="Направление подготовки" value={f.faculty || ''} onChange={set('faculty')} />
+    <input placeholder="Навыки через запятую" value={f.skills || ''} onChange={set('skills')} />
+    <input placeholder="Город" value={f.city || ''} onChange={set('city')} />
+    <select value={f.employmentType || ''} onChange={set('employmentType')}><option value="">Тип занятости</option><option>Полная занятость</option><option>Частичная занятость</option><option>Стажировка</option></select>
     <textarea rows="8" placeholder="Резюме: образование, навыки, опыт" value={f.resume || ''} onChange={set('resume')} />
     <button onClick={async () => { onUser(await api('/profile', 'PUT', f)); setM('Сохранено') }}>Сохранить</button> {m}</div>
 }
@@ -84,8 +96,9 @@ function MyVacancies() {
   }
   const del = async id => { if (confirm('Удалить вакансию?')) { await api('/my/vacancies/' + id, 'DELETE'); load() } }
   return <div><div className="card"><h3>{f.id ? 'Редактирование' : 'Новая вакансия'}</h3>
-    {[['title', 'Название'], ['direction', 'Направление подготовки'], ['industry', 'Отрасль'], ['city', 'Город'], ['employmentType', 'Тип занятости']].map(([k, l]) =>
+    {[['title', 'Название'], ['direction', 'Направление подготовки'], ['industry', 'Отрасль'], ['city', 'Город'], ['skills', 'Навыки через запятую']].map(([k, l]) =>
       <input key={k} placeholder={l} value={f[k] || ''} onChange={set(k)} />)}
+    <select value={f.employmentType || ''} onChange={set('employmentType')}><option value="">Тип занятости</option><option>Полная занятость</option><option>Частичная занятость</option><option>Стажировка</option></select>
     <textarea placeholder="Описание" value={f.description || ''} onChange={set('description')} />
     {err && <p className="err">{err}</p>}<button onClick={save}>Отправить на модерацию</button></div>
     {list.map(v => <div className="card" key={v.id}><b>{v.title}</b> — {ST[v.status]}
