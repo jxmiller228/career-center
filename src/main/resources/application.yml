@@ -16,3 +16,11 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
+
+# AI-помощник для составления резюме (POST /api/resume/assist).
+# Ключ хранится только на сервере. Можно переопределить переменной среды AI_API_KEY.
+# Без ключа помощник работает в режиме простого шаблона (без внешнего ИИ).
+ai:
+  api-url: ${AI_API_URL:https://api.openrouter.ai/v1/chat/completions}
+  api-key: ${AI_API_KEY:sk-orca-tjRej7SJTaJNX9NtCQCfW4uZawIXtSn6TY95xRq1qgd}
+  model: ${AI_MODEL:claude-sonnet-4-5}
